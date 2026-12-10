@@ -136,7 +136,11 @@ export const PANEL_HTML = `<!DOCTYPE html>
   async function testStake() {
     try {
       const r = await api('/control', { method: 'POST', body: JSON.stringify({ action: 'test-connection' }) });
-      alert('Conectado com sucesso! Usuário: ' + (r.userName || 'OK') + ' | Saldo ' + (r.currency || '').toUpperCase() + ': ' + r.balance);
+      const nonZero = (r.allBalances || []).filter(b => Number(b.amount) > 0)
+        .map(b => b.currency.toUpperCase() + ': ' + b.amount).join(' | ');
+      alert('Conectado! Usuário: ' + (r.userName || 'OK') +
+        '\nMoeda atual (' + (r.currency || '').toUpperCase() + '): ' + r.balance +
+        '\nSaldos disponíveis: ' + (nonZero || 'nenhum > 0'));
       await poll();
     } catch (e) {
       alert('Falha na conexão Stake: ' + e.message);
@@ -246,3 +250,4 @@ export const PANEL_HTML = `<!DOCTYPE html>
 </script>
 </body>
 </html>`;
+

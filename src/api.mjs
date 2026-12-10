@@ -1,5 +1,33 @@
 import crypto from 'node:crypto';
+import dns from 'node:dns';
 import { config } from './config.mjs';
+
+const cfResolver = new dns.Resolver();
+cfResolver.setServers(['1.1.1.1', '1.0.0.1', '8.8.8.8']);
+const dnsCache = new Map();
+
+function cfLookup(hostname, options, callback) {
+  if (typeof options === 'function') {
+    callback = options;
+    options = {};
+  }
+  const wantAll = Boolean(options && options.all);
+  const cached = dnsCache.get(hostname);
+  if (cached && Date.now() - cached.ts < 60000) {
+    return wantAll
+      ? callback(null, cached.ips.map(ip => ({ address: ip, family: 4 })))
+      : callback(null, cached.ips[0], 4);
+  }
+  cfResolver.resolve4(hostname, (err, addresses) => {
+    if (err || !addresses || addresses.length === 0) {
+      return dns.lookup(hostname, options, callback);
+    }
+    dnsCache.set(hostname, { ts: Date.now(), ips: addresses });
+    return wantAll
+      ? callback(null, addresses.map(ip => ({ address: ip, family: 4 })))
+      : callback(null, addresses[0], 4);
+  });
+}
 
 export const rateState = {
   limit: 300,
@@ -14,22 +42,25 @@ function sleep(ms) {
 
 let cachedProxyUrl = '';
 let cachedDispatcher = undefined;
+let cachedDirectAgent = undefined;
 
 async function getDispatcher() {
   const pUrl = (config.proxyUrl || '').trim();
-  if (!pUrl) return undefined;
-  if (pUrl === cachedProxyUrl && cachedDispatcher) return cachedDispatcher;
-  try {
-    const undici = await import('undici');
+  const undici = await import('undici');
+  if (pUrl) {
+    if (pUrl === cachedProxyUrl && cachedDispatcher) return cachedDispatcher;
     if (undici && undici.ProxyAgent) {
       cachedDispatcher = new undici.ProxyAgent(pUrl);
       cachedProxyUrl = pUrl;
       return cachedDispatcher;
     }
-  } catch (err) {
-    console.warn('[Stake API] Aviso ao inicializar ProxyAgent:', err?.message || err);
   }
-  return undefined;
+  if (!cachedDirectAgent && undici && undici.Agent) {
+    cachedDirectAgent = new undici.Agent({
+      connect: { lookup: cfLookup }
+    });
+  }
+  return cachedDirectAgent;
 }
 
 function buildHeaders() {
@@ -332,3 +363,4 @@ export async function placeLimboBet(amount, multiplier, currency = config.curren
   const rawGql = await rawStakePost('/_api/graphql', gqlPayload);
   return normalizeStakeLimboBet(rawGql, cleanAmount, cleanTarget, cur);
 }
+

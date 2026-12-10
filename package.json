@@ -1,0 +1,19 @@
+{
+  "name": "stake-vps-bot",
+  "version": "1.0.0",
+  "description": "Headless Stake Limbo collector & 15-strategy Sniper engine with multi-vCPU SQLite for VPS",
+  "type": "module",
+  "main": "src/index.mjs",
+  "scripts": {
+    "start": "node src/index.mjs",
+    "import-history": "node src/import-history.mjs",
+    "stats": "node src/stats.mjs",
+    "export": "node src/stats.mjs --export"
+  },
+  "dependencies": {
+    "undici": "^7.16.0"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}
